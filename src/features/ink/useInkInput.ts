@@ -1,69 +1,46 @@
-import { useEffect, useMemo, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
-import { newId, type Id, type InkPage, type Sec, type Stroke } from '../../db/schema'
-import { addStroke, removeStrokes, type InkTarget } from './data'
-import { ERASER_R, hitsStroke, nearBox, strokeBox, strokePath } from './freehand'
-import { strokeKey } from './strokeKey'
+import { useRef, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
+import type { Id, InkPage, Sec, Stroke } from '../../db/schema'
+import type { InkTarget } from './data'
 import { hideCursor, showCursor } from './inkCursor'
-import { snapHighlight, type textLines } from './snap'
-import { getTool, inkSaved, pushOp, setTool, tokenColor } from './toolStore'
+import type { textLines } from './snap'
+import { getTool, setTool } from './toolStore'
+import { useEraseGesture } from './useEraseGesture'
+import { useLassoGesture } from './useLassoGesture'
+import { usePenGesture } from './usePenGesture'
+import { eraserRadius, screenScale } from './zoomScale'
 
 /** Dopo l'ultimo segnale della penna (anche in hover) il palmo resta ignorato per questo tempo. */
 const PALM_MS = 800
-const r4 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 10000) / 10000
+const r5 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 100000) / 100000
 
 type Ev = RPointerEvent<SVGSVGElement>
 type Pt = Stroke['points'][number]
 
 
-/** Elementi SVG aggiornati direttamente (senza render di React): tratto in corso e cursore della penna. */
+/** Elementi SVG aggiornati direttamente (senza render di React): tratto in corso, cursore della penna, contorno del lazo. */
 export interface InkRefs {
   live: RefObject<SVGPathElement | null>
   cursor: RefObject<SVGCircleElement | null>
+  lasso: RefObject<SVGPathElement | null>
 }
 
 /** Tasto laterale della S Pen (o tasto gomma): per questo gesto la penna cancella. Codici non verificati su ogni tablet. */
 const sideButton = (e: Ev) => e.pointerType === 'pen' && ((e.buttons & (2 | 32)) !== 0 || e.button === 2 || e.button === 5)
 
 /**
- * Input della penna con palm rejection. Gli eventi usati qui vengono marcati con preventDefault():
- * il viewer delle slide li ignora per zoom e scorrimento (convenzione DOM, nessun import tra feature).
- * Il tratto in corso non passa dallo stato di React: si aggiorna il `d` del path una volta per frame.
+ * Input della penna con palm rejection: ogni gesto passa a penna, gomma o lazo. Gli eventi usati qui vengono marcati
+ * con preventDefault(): il viewer delle slide li ignora per zoom e scorrimento (convenzione DOM, nessun import tra feature).
  */
-export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | undefined, vbH: number, now: () => Sec, refs: InkRefs, lines: ReturnType<typeof textLines> = []) {
-  const [pending, setPending] = useState<Stroke[]>([])
-  /** Tratti toccati dalla gomma (per contenuto, non per posizione), nascosti finché il database non li toglie. */
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set())
-  // Tratti ormai nel database: non vanno più disegnati come «pending». Scrivendo veloce, il tratto successivo
-  // può essere ancora in salvataggio: resta visibile finché non arriva anche lui.
-  const saved = useMemo(() => new Set((page?.strokes ?? []).map(strokeKey)), [page])
-  /** Riquadro di ogni tratto salvato (stesso ordine di page.strokes): la gomma salta subito quelli lontani. */
-  const boxes = useMemo(() => (page?.strokes ?? []).map(strokeBox), [page])
-  const shownPending = useMemo(() => pending.filter((s) => !saved.has(strokeKey(s))), [pending, saved])
-  // Appena un tratto arriva nel database esce dai «pending»: se poi «Annulla» o la gomma lo tolgono,
-  // non deve ricomparire da qui (prima restava lì fino al tratto successivo).
-  const [prunedFor, setPrunedFor] = useState(page)
-  if (page !== prunedFor) {
-    setPrunedFor(page)
-    if (pending.some((s) => saved.has(strokeKey(s)))) setPending(pending.filter((s) => !saved.has(strokeKey(s))))
-    // Tratti ormai tolti dal database: non serve più nasconderli (e se «Annulla» li rimette, devono vedersi).
-    if ([...hidden].some((k) => !saved.has(k))) setHidden(new Set([...hidden].filter((k) => saved.has(k))))
-  }
+export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | undefined, vbH: number, now: () => Sec, refs: InkRefs, lines: ReturnType<typeof textLines> = [], onSelect: (keys: string[]) => void) {
+  const pen = usePenGesture(lessonId, target, page, vbH, now, refs.live, lines)
+  const eraser = useEraseGesture(lessonId, page, vbH)
+  const lasso = useLassoGesture(page, vbH, refs.lasso, onSelect)
   const drawing = useRef<number | null>(null)
-  const erasing = useRef(false)
+  /** Gesto in corso: uno solo alla volta. */
+  const mode = useRef<'pen' | 'erase' | 'lasso' | null>(null)
+  /** Zoom a schermo misurato all'inizio del gesto. */
+  const scale = useRef(1)
   const lastPen = useRef(-Infinity)
-  const stroke = useRef<Stroke | null>(null)
-  /** Punti previsti dal browser: solo disegnati, mai salvati. */
-  const predicted = useRef<Pt[]>([])
-  const frame = useRef(0)
-  /** Tratti toccati dalla gomma nel gesto in corso (ref: gli eventi arrivano prima del nuovo render). */
-  const erased = useRef(new Set<string>())
-  const lastErase = useRef<[number, number] | null>(null)
-
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  // Il tratto appena finito è ora tra i «pending»: si svuota il path dal vivo prima del paint, niente sfarfallio.
-  useLayoutEffect(() => {
-    if (drawing.current === null && !stroke.current) refs.live.current?.setAttribute('d', '')
-  }, [pending, refs])
 
   const isPalm = (e: Ev) => e.pointerType === 'touch' && (drawing.current !== null || performance.now() - lastPen.current < PALM_MS)
   const canDraw = (e: Ev) =>
@@ -74,49 +51,21 @@ export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | und
     if (!getTool().penSeen) setTool({ penSeen: true, fingerDraws: false })
   }
   const toPoint = (ev: PointerEvent, r: DOMRect): Pt => [
-    r4((ev.clientX - r.left) / r.width),
-    r4((ev.clientY - r.top) / r.height),
+    r5((ev.clientX - r.left) / r.width),
+    r5((ev.clientY - r.top) / r.height),
     ev.pointerType === 'pen' ? Math.round((ev.pressure || 0.5) * 100) / 100 : 0.5,
   ]
-  const pointsOf = (e: Ev): Pt[] => {
+  /** Punti dell'evento (`pts`) e punti previsti dal browser (`predicted`: solo disegnati, mai salvati). */
+  const pointsOf = (e: Ev): { pts: Pt[]; predicted: Pt[] } => {
     const r = e.currentTarget.getBoundingClientRect()
     const evs = e.nativeEvent.getCoalescedEvents?.() ?? []
-    predicted.current = (e.nativeEvent.getPredictedEvents?.() ?? []).map((ev) => toPoint(ev, r))
-    return (evs.length ? evs : [e.nativeEvent]).map((ev) => toPoint(ev, r))
+    const predicted = (e.nativeEvent.getPredictedEvents?.() ?? []).map((ev) => toPoint(ev, r))
+    return { pts: (evs.length ? evs : [e.nativeEvent]).map((ev) => toPoint(ev, r)), predicted }
   }
-
-  const paint = (done: boolean) => {
-    const s = stroke.current
-    const el = refs.live.current
-    if (!s || !el) return
-    const pts = !done && predicted.current.length ? [...s.points, ...predicted.current] : s.points
-    el.setAttribute('d', strokePath({ ...s, points: pts }, vbH, done))
-  }
-  const schedule = () => {
-    if (!frame.current)
-      frame.current = requestAnimationFrame(() => {
-        frame.current = 0
-        paint(false)
-      })
-  }
-
-  const erase = (pts: Pt[]) => {
-    if (!page) return
-    // Ogni punto forma un segmento con il precedente: anche un passaggio veloce cancella quello che attraversa.
-    const segs = pts.map(([x, y]): [[number, number], [number, number]] => {
-      const a = lastErase.current ?? [x, y]
-      lastErase.current = [x, y]
-      return [a, [x, y]]
-    })
-    const add = page.strokes.flatMap((s, i) => {
-      const k = strokeKey(s)
-      // Prima il riquadro del tratto (economico), poi i singoli punti solo per i tratti vicini.
-      const near = (a: [number, number], b: [number, number]) => nearBox(boxes[i], s, a, b, vbH, ERASER_R)
-      return !erased.current.has(k) && segs.some(([a, b]) => near(a, b) && hitsStroke(s, a, b, vbH, ERASER_R)) ? [k] : []
-    })
-    if (!add.length) return
-    add.forEach((k) => erased.current.add(k))
-    setHidden((h) => new Set([...h, ...add]))
+  /** Con la S Pen il cerchio della gomma segue l'ultimo punto. */
+  const eraserCursor = (e: Ev, pts: Pt[]) => {
+    const [x, y] = pts[pts.length - 1]
+    if (e.pointerType === 'pen') showCursor(refs.cursor.current, x, y, vbH, true, scale.current)
   }
 
   const onPointerDown = (e: Ev) => {
@@ -132,23 +81,26 @@ export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | und
       // puntatore già rilasciato: si disegna senza cattura
     }
     drawing.current = e.pointerId
+    scale.current = screenScale(e.currentTarget)
+    const at = { x: e.clientX, y: e.clientY }
     const t = getTool()
-    const pts = pointsOf(e)
-    lastErase.current = null
-    erasing.current = t.tool === 'eraser' || sideButton(e)
-    if (erasing.current) {
-      const [x, y] = pts[pts.length - 1]
-      if (e.pointerType === 'pen') showCursor(refs.cursor.current, x, y, vbH, true)
-      return erase(pts)
+    const { pts } = pointsOf(e)
+    const side = sideButton(e)
+    if (side || t.tool === 'eraser') {
+      mode.current = 'erase'
+      eraserCursor(e, pts)
+      // Il tasto della S Pen cancella sempre solo dove passa.
+      eraser.start(pts, side ? 'partial' : t.eraserMode, eraserRadius(scale.current))
+    } else if (t.tool === 'lasso') {
+      mode.current = 'lasso'
+      hideCursor(refs.cursor.current)
+      onSelect([])
+      lasso.start(pts)
+    } else {
+      mode.current = 'pen'
+      hideCursor(refs.cursor.current)
+      pen.start(pts, at, scale.current)
     }
-    hideCursor(refs.cursor.current)
-    const hl = t.tool === 'highlighter'
-    const s: Stroke = { points: pts, color: tokenColor(t.color), size: t.size, tool: hl ? 'highlighter' : 'pen', ts: Math.round(now() * 100) / 100 }
-    stroke.current = s
-    const el = refs.live.current
-    el?.setAttribute('fill', s.color)
-    el?.setAttribute('opacity', hl ? '0.4' : '1')
-    schedule()
   }
 
   const onPointerMove = (e: Ev) => {
@@ -159,20 +111,20 @@ export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | und
       if (e.pointerType === 'pen' && drawing.current === null) {
         const r = e.currentTarget.getBoundingClientRect()
         const [x, y] = toPoint(e.nativeEvent, r)
-        showCursor(refs.cursor.current, x, y, vbH, sideButton(e))
+        const side = sideButton(e)
+        // Il lazo non ha punta da mostrare: resta solo il cerchio della gomma col tasto premuto.
+        if (getTool().tool === 'lasso' && !side) hideCursor(refs.cursor.current)
+        else showCursor(refs.cursor.current, x, y, vbH, side, screenScale(e.currentTarget))
       }
       return
     }
     e.preventDefault()
-    const pts = pointsOf(e)
-    if (erasing.current) {
-      const [x, y] = pts[pts.length - 1]
-      if (e.pointerType === 'pen') showCursor(refs.cursor.current, x, y, vbH, true)
-      return erase(pts)
-    }
-    if (!stroke.current) return
-    stroke.current.points.push(...pts)
-    schedule()
+    const { pts, predicted } = pointsOf(e)
+    if (mode.current === 'erase') {
+      eraserCursor(e, pts)
+      eraser.move(pts)
+    } else if (mode.current === 'lasso') lasso.move(pts)
+    else if (mode.current === 'pen') pen.move(pts, predicted, { x: e.clientX, y: e.clientY })
   }
 
   const onPointerUp = (e: Ev) => {
@@ -183,46 +135,16 @@ export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | und
     }
     e.preventDefault()
     drawing.current = null
-    cancelAnimationFrame(frame.current)
-    frame.current = 0
-    predicted.current = []
-    paint(true)
-    const s = stroke.current
-    stroke.current = null
-    if (s) {
-      // Evidenziatore: la traccia a mano diventa una fascia esatta sulle parole (o almeno dritta).
-      // Ogni tratto ha un id suo: due fasce uguali (stessa parola evidenziata due volte) restano distinte.
-      const add: Stroke[] = ((s.tool === 'highlighter' && snapHighlight(s, lines, vbH)) || [s]).map((x) => ({ ...x, id: newId() }))
-      setPending((p) => [...p, ...add])
-      addStroke(lessonId, target, add)
-        .then((pageId) => {
-          pushOp({ lessonId, pageId, kind: 'add', strokes: add })
-          inkSaved()
-        })
-        .catch((err: unknown) => {
-          // Non salvato: il tratto sparisce subito invece di sembrare salvato e mancare alla riapertura.
-          setPending((p) => p.filter((x) => !add.includes(x)))
-          inkSaved(err)
-        })
-    } else if (page && erased.current.size) {
-      const pageId = page.id
-      const keys = erased.current
-      removeStrokes(pageId, keys)
-        .then((removed) => {
-          if (removed.length) pushOp({ lessonId, pageId, kind: 'erase', strokes: removed })
-          inkSaved()
-        })
-        .catch((err: unknown) => {
-          setHidden((h) => new Set([...h].filter((k) => !keys.has(k))))
-          inkSaved(err)
-        })
-      erased.current = new Set()
-    }
+    const gesture = mode.current
+    mode.current = null
+    if (gesture === 'pen') pen.end()
+    else if (gesture === 'erase') eraser.end()
+    else if (gesture === 'lasso') lasso.end()
   }
 
   const onPointerLeave = () => hideCursor(refs.cursor.current)
   const onContextMenu = (e: RMouseEvent) => e.preventDefault()
 
 
-  return { pending: shownPending, hidden, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onPointerLeave, onContextMenu } }
+  return { pending: pen.pending, cut: eraser.cut, hidden: eraser.hidden, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onPointerLeave, onContextMenu } }
 }

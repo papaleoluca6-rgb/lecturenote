@@ -5,13 +5,18 @@ import { SIZES } from './freehand'
 /** Grandezze del testo delle caselle, in proporzione alla larghezza della pagina. */
 export const TEXT_SIZES = { piccolo: 0.018, medio: 0.026, grande: 0.04 } as const
 
-export type InkTool = 'pen' | 'highlighter' | 'eraser' | 'text'
+export type InkTool = 'pen' | 'highlighter' | 'eraser' | 'text' | 'lasso'
+export type EraserMode = 'partial' | 'stroke'
 
 export interface ToolState {
   tool: InkTool
   /** Nome del token di colore in global.css (es. "--ink-blue"): il valore esatto viene salvato nel tratto. */
   color: string
   size: number
+  /** Gomma della barra: solo dove passa (default) o tratti interi. Il tasto della S Pen cancella sempre solo dove passa. */
+  eraserMode: EraserMode
+  /** Ultimo spessore della penna (a zoom 1): l'evidenziatore ha il suo, tornando alla penna si riprende questo. */
+  penSize: number
   /** Grandezza del testo delle nuove caselle (proporzione della larghezza della pagina). */
   textSize: number
   /** Ultimo colore usato con la penna e con l'evidenziatore, per tornarci cambiando strumento. */
@@ -31,7 +36,7 @@ export interface ToolState {
   saveError: string
 }
 
-let state: ToolState = { tool: 'pen', color: '--ink-black', size: SIZES.medio, textSize: TEXT_SIZES.medio, penColor: '--ink-black', hlColor: '--ink-hl-yellow', fingerDraws: false, undo: [], redo: [], penSeen: false, saveError: '' }
+let state: ToolState = { tool: 'pen', color: '--ink-black', size: SIZES.medio, eraserMode: 'partial', penSize: SIZES.medio, textSize: TEXT_SIZES.medio, penColor: '--ink-black', hlColor: '--ink-hl-yellow', fingerDraws: false, undo: [], redo: [], penSeen: false, saveError: '' }
 const subs = new Set<() => void>()
 
 export function setTool(patch: Partial<ToolState>): void {
@@ -45,8 +50,10 @@ export const getTool = (): ToolState => state
 export interface InkOp {
   lessonId: Id
   pageId: Id
-  kind: 'add' | 'erase'
+  kind: 'add' | 'erase' | 'replace'
   strokes: Stroke[]
+  /** replace: `strokes` = tratti tolti, `added` = tratti messi al loro posto (gomma parziale, lazo). */
+  added?: Stroke[]
 }
 
 /** Esito di un salvataggio di penna o testo: senza errore toglie l'avviso, con errore lo mostra. */

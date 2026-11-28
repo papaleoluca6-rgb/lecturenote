@@ -10,7 +10,7 @@ import { Icon } from '../../lib/Icon'
 import type { LessonAudio } from '../../lib/lessonAudio'
 import { SlideAudio } from './SlideAudio'
 import { useAudioSync } from './useAudioSync'
-import { useFullscreen } from './useFullscreen'
+import { useFullscreen } from '../../lib/useFullscreen'
 import { useLessonView } from '../../lib/lessonView'
 
 interface Props {
@@ -23,10 +23,12 @@ interface Props {
   overlay?: (slide: Slide) => ReactNode
   /** Lettore della lezione (da app/): fuori registrazione si riascolta dalle slide. */
   player?: LessonAudio
+  /** Richiesta dall'app di mostrare questa slide (chip «Slide n» delle pagine); `at` cambia a ogni richiesta. */
+  jump?: { slideId: Id; at: number }
 }
 
 /** Slide della lezione: import PDF/immagini, viewer, miniature, aggancio al tempo durante la registrazione. */
-export function SlidesPanel({ lessonId, recording, now, overlay, player }: Props) {
+export function SlidesPanel({ lessonId, recording, now, overlay, player, jump }: Props) {
   const slides = useLiveQuery(() => listSlides(lessonId), [lessonId])
   const shown = useLiveQuery(() => firstShown(lessonId), [lessonId]) ?? new Map<Id, Sec>()
   // Ultima slide guardata: rientrando nella lezione si riparte da lì.
@@ -41,6 +43,12 @@ export function SlidesPanel({ lessonId, recording, now, overlay, player }: Props
   const [full, toggleFull] = useFullscreen(rootRef)
 
   const list = slides ?? []
+  // Salto richiesto dall'app, applicato una volta sola; con la lista non ancora caricata si riprova al render dopo.
+  const [jumpAt, setJumpAt] = useState(jump?.at)
+  if (jump && jump.at !== jumpAt && slides) {
+    setJumpAt(jump.at)
+    if (list.some((s) => s.id === jump.slideId)) setCurrentId(jump.slideId)
+  }
   const found = list.findIndex((s) => s.id === currentId)
   const index = found >= 0 ? found : 0
   const slide = list[index]

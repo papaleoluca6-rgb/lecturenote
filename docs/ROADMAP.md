@@ -17,6 +17,18 @@ Una riga = una sessione di lavoro. Stato: ⬜ da fare · 🟨 in corso · ✅ fa
 | 10 | Backup: export/import di tutto, import dei vecchi JSON di `legacy/` | `backup/` | medio | ✅ |
 | 11 | PWA: icone PNG, installazione su Android, test offline, pubblicazione su GitHub Pages | — | basso | 🟨 |
 | 12 | Caselle di testo sopra slide e pagine; ritorno al punto lasciato (scheda, slide, pagina, lezione aperta) | `ink/`, `lib/lessonView.ts` | medio | ✅ |
+| 13 | Penna migliore: spessore che segue lo zoom, gomma parziale, forme, scarabocchio che cancella, lazo, penne preferite, pagine collegate alle slide | `ink/`, `lib/` | alto | 🟨 da provare sul tablet |
+
+## Penna migliore (sessione 13, 🟨 da provare sul tablet)
+
+- **Spessore e zoom** (`ink/zoomScale.ts`): zoomando, il tratto a schermo ha lo spessore scelto e sulla pagina risulta più fine (spessore / zoom, minimo 0.5); anche la gomma e il cursore seguono lo zoom. Nuovo spessore «sottile».
+- **Gomma parziale** (`ink/eraseSplit.ts`): cancella solo dove passa e spezza i tratti. Il tasto della S Pen è sempre gomma parziale; la gomma della barra sceglie «Solo dove passa» o «Tratto intero».
+- **Forme** (`ink/shapes.ts`, `ink/shapeFit.ts`): tenendo ferma la penna 600 ms a fine tratto, il tratto diventa linea, freccia, spezzata, triangolo, rettangolo, ellisse o cerchio. Riconoscimento geometrico, offline.
+- **Scarabocchio** (`ink/scribble.ts`): uno zig-zag sopra dei tratti li cancella; senza tratti sotto resta scrittura.
+- **Lazo** (`ink/lasso.ts`, `ink/LassoSelection.tsx`): seleziona tratti, li sposta, ridimensiona, ricolora, elimina; «Pulisci scrittura» (`ink/beautify.ts`) raddrizza le righe e uniforma gli spazi senza riconoscere le lettere. Ogni azione è un solo passo di «Annulla».
+- **Penne preferite** (`ink/favorites.ts`): fino a 4, salvate nel database.
+- **Pagine bianche**: «+ Pagina» ricorda la slide che si seguiva (chip «Slide n» che riporta lì, `InkPage.slideRef`, nessuna nuova versione dello schema); zoom e schermo intero come le slide (`lib/useZoom.ts`, `lib/useFullscreen.ts`).
+- Non incluso: riconoscimento delle lettere (offline e gratis su Android 9 non c'è niente di affidabile), zoom window. Verificato sul PC (build, 90 test, anteprima col mouse); da provare sul tablet con la S Pen.
 
 ## Caselle di testo e ritorno al punto lasciato (sessione 12, ✅)
 

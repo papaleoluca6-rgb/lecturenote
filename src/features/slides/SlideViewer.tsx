@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { Slide } from '../../db/schema'
 import { useBlobUrl } from '../../lib/useBlobUrl'
 import { useFitSize } from './useFitSize'
-import { useZoom } from './useZoom'
+import { useZoom } from '../../lib/useZoom'
 import { Icon } from '../../lib/Icon'
 
 interface Props {

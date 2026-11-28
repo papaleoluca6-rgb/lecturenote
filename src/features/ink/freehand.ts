@@ -4,8 +4,8 @@ import type { Stroke } from '../../db/schema'
 /** Larghezza del sistema di coordinate SVG; l'altezza segue le proporzioni della pagina. `Stroke.size` è in queste unità. */
 export const VB_W = 1000
 
-/** Spessori disponibili (unità su VB_W). */
-export const SIZES = { fine: 2.5, medio: 5, spesso: 10 } as const
+/** Spessori disponibili (unità su VB_W) a zoom 1: zoomando si salva size / zoom (zoomScale.ts). */
+export const SIZES = { sottile: 1.5, fine: 2.5, medio: 5, spesso: 10 } as const
 export const HIGHLIGHTER_SIZE = 24
 /** Raggio della gomma (unità su VB_W). */
 export const ERASER_R = 12

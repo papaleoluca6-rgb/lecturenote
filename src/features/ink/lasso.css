@@ -1,0 +1,14 @@
+/* Contorno del lazo mentre si disegna */
+.ink-lasso-path { fill: none; stroke: var(--accent-bg); stroke-width: 1.5px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+/* Selezione: il livello lascia passare la penna, rispondono solo riquadro, maniglia e barra.
+   Il riquadro tratteggiato è quello vero; quello toccabile (::before) è almeno 44×44.
+   Barra, maniglia e area minima restano a misura fissa a schermo (`--ink-unzoom` = 1 / zoom). */
+.ink-sel-layer { position: absolute; inset: 0; pointer-events: none; }
+.ink-sel-layer > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ink-sel-box { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--accent-bg); pointer-events: auto; touch-action: none; cursor: move; }
+.ink-sel-box::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, calc(44px * var(--ink-unzoom, 1))); height: max(100%, calc(44px * var(--ink-unzoom, 1))); transform: translate(-50%, -50%); }
+.ink-sel-handle { position: absolute; z-index: 1; width: 44px; height: 44px; transform: scale(var(--ink-unzoom, 1)); transform-origin: top left; pointer-events: auto; touch-action: none; }
+.ink-sel-handle::after { content: ''; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 14px; height: 14px; transform: translate(-50%, -50%); background: var(--accent-bg); border: 2px solid var(--paper); border-radius: 50%; }
+.ink-sel-bar { position: absolute; display: flex; flex-wrap: wrap; gap: 4px; width: max-content; transform: scale(var(--ink-unzoom, 1)); padding: 4px 0; pointer-events: auto; touch-action: none; }
+.ink-sel-bar .ui-btn { min-width: 44px; min-height: 44px; width: 44px; box-shadow: var(--shadow-sm); }

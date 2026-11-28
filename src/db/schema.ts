@@ -116,6 +116,12 @@ export interface InkPage {
   paper?: Paper
   /** Caselle di testo sopra la pagina. Campo non indicizzato: nessuna nuova versione. */
   texts?: TextBox[]
+  /**
+   * Solo pagine bianche: slide che si stava seguendo quando la pagina è stata aggiunta (collegamento «Slide n»).
+   * Diverso da `slideId` (che vuol dire «tratti disegnati sopra la slide»). Se la slide viene eliminata la pagina resta,
+   * senza collegamento. Campo non indicizzato: nessuna nuova versione. Assente nelle pagine create prima del 2026-11-27.
+   */
+  slideRef?: Id
 }
 
 export interface TranscriptSegment {

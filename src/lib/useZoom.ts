@@ -13,7 +13,7 @@ const RESET: View = { s: 1, x: 0, y: 0 }
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /**
- * Gesti touch del viewer: pizzico per lo zoom, trascinamento quando ingrandita,
+ * Gesti touch di una pagina (slide o pagina bianca): pizzico per lo zoom, trascinamento quando ingrandita,
  * scorrimento orizzontale per cambiare slide, doppio tocco per zoom 2.5× / reset.
  */
 export function useZoom(onSwipe: (dir: 1 | -1) => void) {

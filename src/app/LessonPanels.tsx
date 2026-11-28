@@ -39,6 +39,8 @@ export function LessonPanels({ lessonId, clock }: { lessonId: Id; clock: LessonC
   const tab: Tab = saved && TABS.some((t) => t.id === saved) ? saved : 'slides'
   /** Modalità foglio: nasconde titolo e schede, la pagina prende tutto lo spazio. */
   const [focus, setFocus] = useState(false)
+  /** Dal chip «Slide n» delle pagine alla slide: le due feature non si conoscono, passa da qui. */
+  const [jump, setJump] = useState<{ slideId: Id; at: number }>()
   /** Un solo lettore per la lezione: lo usano il ripasso e le slide, e cambiando scheda l'audio continua. */
   const player = useLessonAudio(lessonId, clock.recording)
   const ink = tab === 'slides' || tab === 'notebook'
@@ -70,11 +72,12 @@ export function LessonPanels({ lessonId, clock }: { lessonId: Id; clock: LessonC
             recording={clock.recording}
             now={clock.now}
             player={player}
+            jump={jump}
             overlay={(slide) => <InkLayer lessonId={lessonId} target={{ slideId: slide.id }} width={slide.width} height={slide.height} now={clock.now} words={slide.words} />}
           />
         </div>
         <div className="lp-pane" hidden={tab !== 'notebook'}>
-          <NotebookPanel lessonId={lessonId} now={clock.now} />
+          <NotebookPanel lessonId={lessonId} now={clock.now} onOpenSlide={(slideId) => { setJump({ slideId, at: Date.now() }); setTab('slides') }} />
         </div>
         <div className="lp-pane scroll" hidden={tab !== 'notes'}>
           <NotesPanel lessonId={lessonId} now={clock.now} onFlush={clock.onFlush} />

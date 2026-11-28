@@ -32,6 +32,9 @@ function readView(lessonId: Id): Record<string, string> {
   }
 }
 
+/** Valore salvato da un'altra schermata (es. la slide aperta), letto al momento. */
+export const readLessonView = (lessonId: Id, key: string): string | undefined => readView(lessonId)[key]
+
 /** Lezione aperta l'ultima volta (per riaprirla se Android ricarica l'app). */
 export const lastOpenLesson = (): Id | null => read(OPEN)
 export const rememberOpenLesson = (lessonId: Id | null) => write(OPEN, lessonId)

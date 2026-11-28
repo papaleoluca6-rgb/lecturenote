@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Id, Sec, Stroke } from '../../db/schema'
 import { findPage, type InkTarget } from './data'
+import { LassoSelection } from './LassoSelection'
 import { strokeKey } from './strokeKey'
-import { enterLesson } from './toolStore'
+import { enterLesson, useInkTool } from './toolStore'
 import { VB_W, strokePath } from './freehand'
 import { textLines } from './snap'
 import { TextLayer } from './TextLayer'
@@ -50,20 +51,35 @@ export function InkLayer({ lessonId, target, width, height, now, words }: Props)
   const vbH = (VB_W * height) / width
   const live = useRef<SVGPathElement>(null)
   const cursor = useRef<SVGCircleElement>(null)
-  const refs = useMemo(() => ({ live, cursor }), [])
+  const lasso = useRef<SVGPathElement>(null)
+  const refs = useMemo(() => ({ live, cursor, lasso }), [])
   const lines = useMemo(() => textLines(words), [words])
-  const ink = useInkInput(lessonId, target, page, vbH, now, refs, lines)
+  /** Tratti selezionati col lazo (strokeKey) e quelli da nascondere mentre si spostano. */
+  const [sel, setSel] = useState<string[]>([])
+  const [dragHide, setDragHide] = useState<Set<string> | null>(null)
+  // Passando a un altro strumento la selezione si chiude.
+  const { tool } = useInkTool()
+  const [prevTool, setPrevTool] = useState(tool)
+  if (tool !== prevTool) {
+    setPrevTool(tool)
+    if (tool !== 'lasso') setSel([])
+  }
+  const ink = useInkInput(lessonId, target, page, vbH, now, refs, lines, setSel)
+  const hidden = useMemo(() => (dragHide ? new Set([...ink.hidden, ...dragHide]) : ink.hidden), [ink.hidden, dragHide])
   const strokes = useMemo(() => page?.strokes ?? [], [page])
   useEffect(() => enterLesson(lessonId), [lessonId])
 
   return (
     <>
     <svg className="ink-layer" viewBox={`0 0 ${VB_W} ${vbH}`} preserveAspectRatio="none" {...ink.handlers}>
-      <Saved strokes={strokes} vbH={vbH} hidden={ink.hidden} />
+      <Saved strokes={strokes} vbH={vbH} hidden={hidden} />
       {ink.pending.map((s, i) => <StrokePath key={`p${i}`} s={s} vbH={vbH} />)}
+      {ink.cut.map((s) => <StrokePath key={s.id} s={s} vbH={vbH} />)}
       <path ref={live} className="ink-live" />
+      <path ref={lasso} className="ink-lasso-path" />
       <circle ref={cursor} className="ink-cursor" style={{ display: 'none' }} />
     </svg>
+    <LassoSelection lessonId={lessonId} page={page} vbH={vbH} keys={sel} onChange={setSel} onHide={setDragHide} />
     <TextLayer lessonId={lessonId} target={target} page={page} now={now} />
     </>
   )

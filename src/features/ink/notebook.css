@@ -1,0 +1,10 @@
+/* Zoom attorno al centro, come .sl-page (niente will-change: la pagina ingrandita resterebbe sfocata) */
+.ink-paper { transform-origin: center; }
+.ink-stage.zoomed { cursor: grab; }
+
+/* Schermo intero: solo la pagina; i comandi restano in un angolo, poco visibili finché non si toccano (come .sl.full) */
+.ink-nb.full { position: fixed; inset: 0; z-index: 50; background: var(--bg); padding: 0; }
+.ink-nb.full .ink-stage { min-height: 0; border: 0; border-radius: 0; background: var(--bg); }
+.ink-nb.full .ink-paper { box-shadow: none; }
+.ink-nb.full .ink-nav { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); gap: 4px; padding: 4px; border-radius: var(--r-lg); background: var(--scrim); opacity: 0.55; transition: opacity var(--dur) var(--ease); }
+.ink-nb.full .ink-nav:hover, .ink-nb.full .ink-nav:focus-within, .ink-nb.full .ink-nav:active { opacity: 1; }

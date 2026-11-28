@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 
 /**
- * Slide a schermo intero: l'elemento `ref` copre tutto (CSS) e, se il browser lo consente, va anche in schermo intero
+ * Pagina a schermo intero (slide o pagina bianca): l'elemento `ref` copre tutto (CSS) e, se il browser lo consente, va anche in schermo intero
  * di sistema (spariscono le barre di Android). Il tasto Indietro di Android esce dallo schermo intero e anche da qui.
  */
 export function useFullscreen(ref: RefObject<HTMLElement | null>) {

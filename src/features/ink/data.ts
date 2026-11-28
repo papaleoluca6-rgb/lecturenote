@@ -46,6 +46,24 @@ export async function removeStrokes(pageId: Id, drop: Set<string>): Promise<Stro
   })
 }
 
+/**
+ * Toglie i tratti `drop` (per contenuto) e mette `add`, in una transazione: gomma parziale e lazo.
+ * Se nessuno dei tratti da togliere c'è più (pagina cambiata), non aggiunge niente. Restituisce i tratti tolti.
+ * Con `drop` vuoto aggiunge e basta: serve ad annullare una gomma che non ha lasciato pezzi.
+ */
+export async function replaceStrokes(pageId: Id, drop: Set<string>, add: Stroke[]): Promise<Stroke[]> {
+  return db.transaction('rw', db.ink, async () => {
+    const page = await db.ink.get(pageId)
+    if (!page) return []
+    const removed = page.strokes.filter((s) => drop.has(strokeKey(s)))
+    if (drop.size && !removed.length) return []
+    const kept = page.strokes.filter((s) => !drop.has(strokeKey(s)))
+    const have = new Set(kept.map(strokeKey))
+    await db.ink.update(pageId, { strokes: [...kept, ...add.filter((s) => !have.has(strokeKey(s)))] })
+    return removed
+  })
+}
+
 /** Rimette dei tratti sulla pagina («Annulla» della gomma, «Ripeti» di un tratto), senza doppioni. */
 export async function restoreStrokes(pageId: Id, strokes: Stroke[]): Promise<void> {
   await db.transaction('rw', db.ink, async () => {
@@ -87,12 +105,12 @@ export async function blankPages(lessonId: Id): Promise<InkPage[]> {
   return pages.sort((a, b) => a.order - b.order)
 }
 
-/** Nuova pagina bianca, con lo stesso tipo di foglio dell'ultima. */
-export async function addBlankPage(lessonId: Id): Promise<Id> {
+/** Nuova pagina bianca, con lo stesso tipo di foglio dell'ultima, collegata alla slide che si seguiva. */
+export async function addBlankPage(lessonId: Id, slideRef?: Id): Promise<Id> {
   const pages = await blankPages(lessonId)
   const id = newId()
   const last = pages.at(-1)
-  await db.ink.add({ id, lessonId, order: (last?.order ?? -1) + 1, strokes: [], paper: last?.paper })
+  await db.ink.add({ id, lessonId, order: (last?.order ?? -1) + 1, strokes: [], paper: last?.paper, ...(slideRef ? { slideRef } : {}) })
   return id
 }
 
