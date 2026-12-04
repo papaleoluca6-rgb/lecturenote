@@ -24,8 +24,13 @@ export interface InkRefs {
   lasso: RefObject<SVGPathElement | null>
 }
 
-/** Tasto laterale della S Pen (o tasto gomma): per questo gesto la penna cancella. Codici non verificati su ogni tablet. */
-const sideButton = (e: Ev) => e.pointerType === 'pen' && ((e.buttons & (2 | 32)) !== 0 || e.button === 2 || e.button === 5)
+/**
+ * Tasto laterale della S Pen tenuto premuto (o tasto gomma): finché è premuto la penna cancella, rilasciato si torna a
+ * scrivere. Chrome su Android può mandare la penna col tasto come «mouse col tasto destro»: vale anche quello, ma solo
+ * dove si è già vista una penna (sul PC il tasto destro del mouse resta ignorato). Codici non verificati su ogni tablet.
+ */
+const sideButton = (e: Ev) =>
+  (e.pointerType === 'pen' || (e.pointerType === 'mouse' && getTool().penSeen)) && ((e.buttons & (2 | 32)) !== 0 || e.button === 2 || e.button === 5)
 
 /**
  * Input della penna con palm rejection: ogni gesto passa a penna, gomma o lazo. Gli eventi usati qui vengono marcati
@@ -44,7 +49,7 @@ export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | und
 
   const isPalm = (e: Ev) => e.pointerType === 'touch' && (drawing.current !== null || performance.now() - lastPen.current < PALM_MS)
   const canDraw = (e: Ev) =>
-    e.pointerType === 'pen' || (e.pointerType === 'mouse' && e.button === 0) || (e.pointerType === 'touch' && getTool().fingerDraws && !isPalm(e))
+    e.pointerType === 'pen' || (e.pointerType === 'mouse' && e.button === 0) || sideButton(e) || (e.pointerType === 'touch' && getTool().fingerDraws && !isPalm(e))
   const penSignal = (e: Ev) => {
     if (e.pointerType !== 'pen') return
     lastPen.current = performance.now()
@@ -120,6 +125,14 @@ export function useInkInput(lessonId: Id, target: InkTarget, page: InkPage | und
     }
     e.preventDefault()
     const { pts, predicted } = pointsOf(e)
+    if (mode.current === 'pen' && sideButton(e)) {
+      // Tasto premuto mentre si scrive: il tratto iniziato si butta e da qui si cancella fino al sollevamento.
+      pen.cancel()
+      mode.current = 'erase'
+      eraserCursor(e, pts)
+      eraser.start(pts, 'partial', eraserRadius(scale.current))
+      return
+    }
     if (mode.current === 'erase') {
       eraserCursor(e, pts)
       eraser.move(pts)

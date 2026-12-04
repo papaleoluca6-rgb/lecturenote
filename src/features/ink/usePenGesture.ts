@@ -149,5 +149,15 @@ export function usePenGesture(lessonId: Id, target: InkTarget, page: InkPage | u
       })
   }
 
-  return { pending: shownPending, start, move, end }
+  /** Tratto in corso buttato senza salvarlo (es. tasto della S Pen premuto a metà: si passa alla gomma). */
+  const cancel = () => {
+    hold.current?.stop()
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    predicted.current = []
+    stroke.current = null
+    live.current?.setAttribute('d', '')
+  }
+
+  return { pending: shownPending, start, move, end, cancel }
 }
